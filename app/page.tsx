@@ -1,12 +1,12 @@
 "use client";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 import UserMenu from "@/components/usermenu";
 import Spline from '@splinetool/react-spline';
 import { motion, type Variants } from 'framer-motion';
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CreditCard, ShoppingBag, Truck, Wrench, CircleEllipsis, ArrowRight } from "lucide-react";
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 
 const problemCategories = [
   { id: "payment", title: "Payment", description: "Something went wrong with a transfer or payment.", icon: CreditCard },
