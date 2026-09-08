@@ -1,14 +1,14 @@
 "use client";
 
 import { useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
 import { ArrowLeft, Send, ShieldAlert } from "lucide-react";
 import Link from 'next/link';
 
-export default function WorkflowPage() {
+function WorkflowPageContent() {
   const searchParams = useSearchParams();
   const category = searchParams.get('category') || 'problem';
   
@@ -385,5 +385,19 @@ Thank you.`}
       </Card>
       
     </main>
+  );
+}
+
+export default function WorkflowPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen bg-[#09090b] text-zinc-50 flex items-center justify-center">
+          Loading your case...
+        </main>
+      }
+    >
+      <WorkflowPageContent />
+    </Suspense>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { Suspense, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -19,7 +19,7 @@ type Message = {
   content: string;
 };
 
-export default function WorkflowPage() {
+function WorkflowPageContent() {
   const searchParams = useSearchParams();
   const category = searchParams.get("category") || "problem";
 
@@ -560,5 +560,19 @@ Thank you.`}
         )}
       </Card>
     </main>
+  );
+}
+
+export default function WorkflowPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen bg-[#09090b] text-zinc-50 flex items-center justify-center">
+          Loading your workflow...
+        </main>
+      }
+    >
+      <WorkflowPageContent />
+    </Suspense>
   );
 }
