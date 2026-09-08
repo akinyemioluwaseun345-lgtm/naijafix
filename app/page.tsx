@@ -1,12 +1,17 @@
 "use client";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import UserMenu from "@/components/usermenu";
-import Spline from '@splinetool/react-spline';
 import { motion, type Variants } from 'framer-motion';
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CreditCard, ShoppingBag, Truck, Wrench, CircleEllipsis, ArrowRight } from "lucide-react";
+
+const Spline = dynamic(() => import('@splinetool/react-spline'), {
+  ssr: false,
+  loading: () => <div className="w-full h-full" aria-label="Loading 3D scene" />,
+});
 
 const problemCategories = [
   { id: "payment", title: "Payment", description: "Something went wrong with a transfer or payment.", icon: CreditCard },
