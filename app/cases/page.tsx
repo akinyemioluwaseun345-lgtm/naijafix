@@ -25,7 +25,7 @@ function WorkflowPageContent() {
   const [messages, setMessages] = useState([
     {
       role: 'ai',
-      content: `Let's understand what happened with your ${categoryName}. Tell me what happened in your own words. You don't need to know exactly what the problem is â€” I'll help you figure that out.`,
+      content: `Let's understand what happened with your ${categoryName}. Tell me what happened in your own words. You don't need to know exactly what the problem is I'll help you figure that out.`,
     },
   ]);
   
@@ -243,11 +243,11 @@ function WorkflowPageContent() {
                   Evidence to keep
                 </h2>
                 <ul className="space-y-2 text-sm text-zinc-400">
-                  <li>âœ“ Transaction receipt</li>
-                  <li>âœ“ Transaction reference</li>
-                  <li>âœ“ Date and time</li>
-                  <li>âœ“ Recipient details</li>
-                  <li>âœ“ Relevant messages or communication</li>
+                  <li>Transaction receipt</li>
+                  <li>Transaction reference</li>
+                  <li> Date and time</li>
+                  <li> Recipient details</li>
+                  <li> Relevant messages or communication</li>
                 </ul>
               </div>
             </div>
@@ -311,7 +311,7 @@ Thank you.`}
                 onClick={handleSaveCase}
                 disabled={caseSaved}
               >
-                {caseSaved ? "Case Saved âœ“" : "Save Case"}
+                {caseSaved ? "Case Saved" : "Save Case"}
               </Button>
 
               <Button

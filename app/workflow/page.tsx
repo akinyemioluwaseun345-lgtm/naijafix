@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useSearchParams } from "next/navigation";
@@ -15,9 +16,51 @@ import Link from "next/link";
 import type { NaijaFixAnalysisResponse } from "@/lib/naijafix-types";
 
 type Message = {
-  role: "user" | "ai";
+  role: "user" | "assistant";
   content: string;
 };
+
+const ASSISTANT_FALLBACK =
+  "Thank you. I have all the details I need. We can now proceed to your case report.";
+
+async function requestJson<T>(url: string, options: RequestInit): Promise<T> {
+  let response: Response;
+
+  try {
+    response = await fetch(url, options);
+  } catch (error) {
+    console.error("Chat request failed:", error);
+    throw new Error(
+      "Unable to reach the chat service. Check your connection and try again."
+    );
+  }
+
+  const text = await response.text();
+  let data: { error?: unknown } = {};
+
+  if (text) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+
+      data =
+        typeof parsed === "object" && parsed !== null
+          ? (parsed as { error?: unknown })
+          : {};
+    } catch (error) {
+      console.error("Chat response was not valid JSON:", error);
+    }
+  }
+
+  if (!response.ok) {
+    const message = typeof data.error === "string"
+      ? data.error
+      : `Chat request failed (${response.status} ${response.statusText}).`;
+      
+    throw new Error(message);
+  }
+
+  return data as T;
+}
 
 function WorkflowPageContent() {
   const searchParams = useSearchParams();
@@ -37,7 +80,7 @@ function WorkflowPageContent() {
 
   const [messages, setMessages] = useState<Message[]>([
     {
-      role: "ai",
+      role: "assistant",
       content: initialGreeting,
     },
   ]);
@@ -48,7 +91,8 @@ function WorkflowPageContent() {
   const [showComplaint, setShowComplaint] = useState(false);
   
   // Stores the latest structured data from Gemini
-  const [latestAnalysis, setLatestAnalysis] = useState<NaijaFixAnalysisResponse | null>(null);
+  const [latestAnalysis, setLatestAnalysis] =
+    useState<NaijaFixAnalysisResponse | null>(null);
 
   const [caseId, setCaseId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -61,7 +105,7 @@ function WorkflowPageContent() {
       return caseIdRef.current;
     }
 
-    const response = await fetch("/api/cases", {
+    const data = await requestJson<{ id?: string }>("/api/cases", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -72,12 +116,6 @@ function WorkflowPageContent() {
         description: initialDescription,
       }),
     });
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(data?.error || "Failed to create case.");
-    }
 
     if (!data?.id) {
       throw new Error("Case was created but no case ID was returned.");
@@ -91,11 +129,11 @@ function WorkflowPageContent() {
 
   async function persistMessage(
     activeCaseId: string,
-    role: "user" | "ai",
+    role: "user" | "assistant",
     content: string
   ) {
-    // Strictly enforcing the "ai" and "user" DB roles without switching to "assistant"
-    const response = await fetch(
+    // Persist chat roles using the API-supported "user" and "assistant" values
+    return requestJson(
       `/api/cases/${activeCaseId}/messages`,
       {
         method: "POST",
@@ -108,36 +146,34 @@ function WorkflowPageContent() {
         }),
       }
     );
-
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      throw new Error(
-        data?.error || "Failed to save message."
-      );
-    }
-
-    return data;
   }
 
   async function addAssistantMessage(
     activeCaseId: string,
     content: string
   ) {
+    // Final safety check so an empty assistant message can never reach
+    // the chat state or database.
+    const assistantReply = content.trim() || ASSISTANT_FALLBACK;
+
     setMessages((prev) => [
       ...prev,
       {
-        role: "ai",
-        content,
+        role: "assistant",
+        content: assistantReply,
       },
     ]);
 
-    await persistMessage(activeCaseId, "ai", content);
+    await persistMessage(
+      activeCaseId,
+      "assistant",
+      assistantReply
+    );
   }
 
   // Common function to fetch analysis from Gemini
   async function fetchAIAnalysis(messageText: string) {
-    const aiRes = await fetch("/api/ai/analyze", {
+    return requestJson<NaijaFixAnalysisResponse>("/api/ai/analyze", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -147,14 +183,6 @@ function WorkflowPageContent() {
         message: messageText,
       }),
     });
-
-    const aiData = await aiRes.json();
-
-    if (!aiRes.ok) {
-      throw new Error(aiData.error || "Failed to get AI analysis.");
-    }
-
-    return aiData as NaijaFixAnalysisResponse;
   }
 
   async function handleSend(e: React.FormEvent) {
@@ -182,24 +210,33 @@ function WorkflowPageContent() {
       ]);
 
       // Call Gemini
-      const analysis = await fetchAIAnalysis(userMessage);
-      setLatestAnalysis(analysis);
+      const result = await fetchAIAnalysis(userMessage);
 
-      // Construct readable chat message from structured JSON
-      const aiDisplayText = analysis.nextQuestion 
-        ? `${analysis.summary}\n\n${analysis.nextQuestion}`
-        : `${analysis.summary}\n\nI have enough information to generate your resolution plan.`;
+      // Keep the full structured Gemini response hidden from the chat UI.
+      setLatestAnalysis(result);
 
-      await addAssistantMessage(activeCaseId, aiDisplayText);
+      // ONLY nextQuestion is shown in the assistant chat bubble.
+      const assistantReply =
+        result.nextQuestion || ASSISTANT_FALLBACK;
+
+      await addAssistantMessage(
+        activeCaseId,
+        assistantReply
+      );
 
       // Generate dynamic quick replies
       const replies: string[] = [];
-      if (analysis.nextQuestion) {
+
+      if (result.nextQuestion?.trim()) {
         replies.push("Yes", "No", "I'm not sure");
       }
-      replies.push("Show my resolution plan", "Tell me what evidence I need");
-      setQuickReplies(replies);
 
+      replies.push(
+        "Show my resolution plan",
+        "Tell me what evidence I need"
+      );
+
+      setQuickReplies(replies);
     } catch (err) {
       setInputValue(userMessage);
       setError(
@@ -239,22 +276,32 @@ function WorkflowPageContent() {
       ]);
 
       // Call Gemini with the follow-up answer
-      const analysis = await fetchAIAnalysis(reply);
-      setLatestAnalysis(analysis);
+      const result = await fetchAIAnalysis(reply);
 
-      const aiDisplayText = analysis.nextQuestion 
-        ? `${analysis.summary}\n\n${analysis.nextQuestion}`
-        : `${analysis.summary}\n\nI have enough information to generate your resolution plan.`;
+      // Keep the full structured Gemini response hidden from the chat UI.
+      setLatestAnalysis(result);
 
-      await addAssistantMessage(activeCaseId, aiDisplayText);
+      // ONLY nextQuestion is shown in the assistant chat bubble.
+      const assistantReply =
+        result.nextQuestion || ASSISTANT_FALLBACK;
+
+      await addAssistantMessage(
+        activeCaseId,
+        assistantReply
+      );
 
       const replies: string[] = [];
-      if (analysis.nextQuestion) {
+
+      if (result.nextQuestion?.trim()) {
         replies.push("Yes", "No", "I'm not sure");
       }
-      replies.push("Show my resolution plan", "Tell me what evidence I need");
-      setQuickReplies(replies);
 
+      replies.push(
+        "Show my resolution plan",
+        "Tell me what evidence I need"
+      );
+
+      setQuickReplies(replies);
     } catch (err) {
       setError(
         err instanceof Error
@@ -286,7 +333,7 @@ function WorkflowPageContent() {
     }
 
     if (action === "Tell me what evidence I need") {
-      // Pull evidence dynamically from the Gemini structured response
+      // Pull evidence dynamically from the hidden structured Gemini response
       const evidenceList = latestAnalysis?.evidence?.length 
         ? latestAnalysis.evidence.join(", ") 
         : "relevant receipts, reference numbers, and dates";
@@ -296,14 +343,19 @@ function WorkflowPageContent() {
       setMessages((prev) => [
         ...prev,
         {
-          role: "ai",
+          role: "assistant",
           content: evidenceMessage,
         },
       ]);
 
       try {
         setIsSaving(true);
-        await persistMessage(activeCaseId, "ai", evidenceMessage);
+
+        await persistMessage(
+          activeCaseId,
+          "assistant",
+          evidenceMessage
+        );
       } catch (err) {
         setError(
           err instanceof Error
@@ -321,8 +373,12 @@ function WorkflowPageContent() {
   }
 
   async function handleCopyComplaint() {
-    const problemText = latestAnalysis?.problem || `${categoryName} issue`;
-    const summaryText = latestAnalysis?.summary || "I encountered an unresolved issue requiring your investigation.";
+    const problemText =
+      latestAnalysis?.problem || `${categoryName} issue`;
+
+    const summaryText =
+      latestAnalysis?.summary ||
+      "I encountered an unresolved issue requiring your investigation.";
 
     const complaint = `Subject: Complaint Regarding ${problemText}
 
@@ -375,7 +431,8 @@ Thank you.`;
               </h1>
 
               <p className="text-zinc-400 leading-relaxed">
-                {latestAnalysis?.summary || "Review your personalized resolution plan below."}
+                {latestAnalysis?.summary ||
+                  "Review your personalized resolution plan below."}
               </p>
             </div>
 
@@ -386,12 +443,22 @@ Thank you.`;
                 </h2>
 
                 <ol className="space-y-3 text-sm text-zinc-400">
-                  {latestAnalysis?.recommendedActions?.map((action, idx) => (
-                    <li key={idx}>
-                      <span className="text-blue-500 font-semibold">0{idx + 1}.</span> {action}
+                  {latestAnalysis?.recommendedActions?.map(
+                    (action, idx) => (
+                      <li key={idx}>
+                        <span className="text-blue-500 font-semibold">
+                          0{idx + 1}.
+                        </span>{" "}
+                        {action}
+                      </li>
+                    )
+                  ) || (
+                    <li>
+                      <span className="text-blue-500 font-semibold">
+                        01.
+                      </span>{" "}
+                      Verify the status.
                     </li>
-                  )) || (
-                    <li><span className="text-blue-500 font-semibold">01.</span> Verify the status.</li>
                   )}
                 </ol>
               </div>
@@ -405,7 +472,9 @@ Thank you.`;
                   {latestAnalysis?.evidence?.map((item, idx) => (
                     <li key={idx}>✓ {item}</li>
                   )) || (
-                    <li>✓ Relevant receipts and reference numbers</li>
+                    <li>
+                      ✓ Relevant receipts and reference numbers
+                    </li>
                   )}
                 </ul>
               </div>
@@ -420,7 +489,8 @@ Thank you.`;
                     </p>
 
                     <h2 className="text-lg font-semibold text-zinc-100 capitalize">
-                      {latestAnalysis?.problem || `${categoryName} Issue`}
+                      {latestAnalysis?.problem ||
+                        `${categoryName} Issue`}
                     </h2>
                   </div>
 
@@ -435,13 +505,19 @@ Thank you.`;
                 </div>
 
                 <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5 text-sm text-zinc-300 leading-7 whitespace-pre-line">
-                  {`Subject: Complaint Regarding ${latestAnalysis?.problem || `${categoryName} issue`}
+                  {`Subject: Complaint Regarding ${
+                    latestAnalysis?.problem ||
+                    `${categoryName} issue`
+                  }
 
 Dear Support Team,
 
 I am writing to formally report an issue regarding my recent ${categoryName}.
 
-Summary: ${latestAnalysis?.summary || "I encountered an unresolved issue requiring your investigation."}
+Summary: ${
+                    latestAnalysis?.summary ||
+                    "I encountered an unresolved issue requiring your investigation."
+                  }
 
 Please investigate this matter and advise me on the appropriate resolution steps.
 

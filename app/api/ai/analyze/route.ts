@@ -72,8 +72,10 @@ Important safety rules:
 `;
 
     const response = await gemini.models.generateContent({
-      model: "gemini-3.5-flash",
+      // The lowest/lightest active model
+      model: "gemini-3.5-flash-lite", 
       contents: prompt,
+    
       config: {
         responseMimeType: "application/json",
         responseSchema: {
