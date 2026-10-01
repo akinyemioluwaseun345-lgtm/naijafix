@@ -3,10 +3,16 @@
 import { useState, useRef, useEffect } from "react";
 import { MoreHorizontal, User, Settings, LogOut } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/components/auth-provider";
 
 export default function UserMenu() {
   const [isOpen, setIsOpen] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+  const { user, signOut } = useAuth();
 
   // Close dropdown if user clicks outside of it
   useEffect(() => {
@@ -18,6 +24,22 @@ export default function UserMenu() {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  const handleSignOut = async () => {
+    setIsSigningOut(true);
+    setSignOutError("");
+    const error = await signOut();
+    setIsSigningOut(false);
+    if (error) {
+      setSignOutError("We couldn't sign you out. Please try again.");
+      return;
+    }
+    setIsOpen(false);
+    router.replace("/login");
+    router.refresh();
+  };
+
+  if (!user) return null;
 
   return (
     <div className="relative" ref={menuRef}>
@@ -33,34 +55,38 @@ export default function UserMenu() {
           
           <div className="px-4 py-3 border-b border-zinc-800/50 mb-1">
             <p className="text-sm font-medium text-zinc-200">My Account</p>
-            <p className="text-xs text-zinc-500 truncate">demo@naijafix.com</p>
+            <p className="text-xs text-zinc-500 truncate">{user.email}</p>
           </div>
 
-          <button 
+          <Link
+            href="/profile"
             onClick={() => setIsOpen(false)}
             className="w-full flex items-center px-4 py-2.5 text-sm text-zinc-300 hover:bg-zinc-900 hover:text-white transition-colors"
           >
             <User className="w-4 h-4 mr-3 text-zinc-500" /> 
             Profile
-          </button>
+          </Link>
 
-          <button 
+          <Link
+            href="/settings"
             onClick={() => setIsOpen(false)}
             className="w-full flex items-center px-4 py-2.5 text-sm text-zinc-300 hover:bg-zinc-900 hover:text-white transition-colors"
           >
             <Settings className="w-4 h-4 mr-3 text-zinc-500" /> 
             Settings
-          </button>
+          </Link>
 
           <div className="border-t border-zinc-800/50 my-1"></div>
           
-          <button 
-            onClick={() => setIsOpen(false)}
+          <button
+            onClick={handleSignOut}
+            disabled={isSigningOut}
             className="w-full flex items-center px-4 py-2.5 text-sm text-red-400 hover:bg-zinc-900 hover:text-red-300 transition-colors"
           >
             <LogOut className="w-4 h-4 mr-3 text-red-500/70" /> 
-            Sign Out
+            {isSigningOut ? "Signing out..." : "Sign Out"}
           </button>
+          {signOutError && <p role="alert" className="px-4 py-2 text-xs text-red-300">{signOutError}</p>}
         </div>
       )}
     </div>

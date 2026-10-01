@@ -7,6 +7,7 @@ import { motion, type Variants } from 'framer-motion';
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CreditCard, ShoppingBag, Truck, Wrench, CircleEllipsis, ArrowRight } from "lucide-react";
+import { useAuth } from "@/components/auth-provider";
 
 const Spline = dynamic(() => import('@splinetool/react-spline'), {
   ssr: false,
@@ -36,6 +37,7 @@ const itemVariants: Variants = {
 
 export default function Home() {
   const router = useRouter();
+  const { user } = useAuth();
 
   const handleCategoryClick = (id: string) => {
     // This is where we will route them to the AI workflow
@@ -52,8 +54,16 @@ export default function Home() {
     NaijaFix
   </div>
   <div className="flex gap-6 text-sm font-medium text-zinc-400 items-center">
-    <Link href="/cases" className="hover:text-zinc-50 transition-colors">Cases</Link>
-    <UserMenu />
+    {user ? (
+      <>
+        <Link href="/cases" className="hover:text-zinc-50 transition-colors">Cases</Link>
+        <UserMenu />
+      </>
+    ) : (
+      <Button onClick={() => router.push("/login")} className="bg-blue-600 text-white hover:bg-blue-700">
+        Sign In
+      </Button>
+    )}
   </div>
 </nav>
 
